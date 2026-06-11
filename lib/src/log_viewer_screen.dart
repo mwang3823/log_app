@@ -539,16 +539,24 @@ class _DetailSheet extends StatelessWidget {
                       _field(context, 'Category', entry.category, canCopy: false),
                     _field(context, 'Message', entry.message),
                     if (entry.data != null)
-                      _field(
-                        context,
-                        entry.category == 'API_REQUEST' ? 'Curl' : 'Data',
-                        entry.category == 'API_REQUEST'
-                            ? entry.data!
-                            : _prettyJson(entry.data!),
-                        labelColor: entry.category == 'API_REQUEST'
-                            ? const Color(0xFF3FB950)
-                            : null,
-                      ),
+                      (() {
+                        String label = 'Data';
+                        Color? labelColor;
+                        String value = entry.data!;
+
+                        if (entry.category == 'API_REQUEST') {
+                          label = 'Request (cURL)';
+                          labelColor = const Color(0xFF3FB950);
+                        } else if (entry.category == 'API_RESPONSE') {
+                          label = 'Response (JSON)';
+                          labelColor = const Color(0xFF58A6FF);
+                          value = _prettyJson(entry.data!);
+                        } else {
+                          value = _prettyJson(entry.data!);
+                        }
+
+                        return _field(context, label, value, labelColor: labelColor);
+                      })(),
                     if (entry.stackTrace != null)
                       _field(context, 'StackTrace', entry.stackTrace!,
                           labelColor: const Color(0xFFF85149)),
