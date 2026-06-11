@@ -232,6 +232,15 @@ if (export != null) {
 
 > ⚠️ Mã hóa dùng key/IV cố định cô-đơn trong code — đây là **lớp che cơ bản** khi truyền file log, **không** thay cho bảo mật phía server. Đổi key tại `LoggerManager._rawKey` nếu cần.
 
+### 6.1 Giải mã bằng CyberChef
+
+Dán ciphertext vào [CyberChef](https://gchq.github.io/CyberChef/) với recipe sau:
+
+```
+From_Base64('A-Za-z0-9+/=',true,false)
+AES_Decrypt({'option':'UTF8','string':'WAO_IS_DA_BEST000000000000000000'},{'option':'Hex','string':''},16,'CBC','Raw','',{'option':'Hex','string':''},{'option':'undefined','string':'undefined'},'From start')
+```
+
 ---
 
 ## 7. Overlay debug nổi
