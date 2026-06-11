@@ -97,20 +97,25 @@ class _Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<_Shell> {
-  int _tab = 0;
   // Cờ runtime do example kiểm soát (gate mở viewer).
   bool _allowViewer = true;
+  bool _logPanelOpen = true;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          _tab == 0 ? 'log_app demo' : 'Logs',
-          style: const TextStyle(
+        title: const Text(
+          'log_app demo',
+          style: TextStyle(
               color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.ios_share, size: 19, color: Colors.white38),
+            tooltip: 'Share (encrypted)',
+            onPressed: LoggerManager.instance.shareLog,
+          ),
           // tap 7× để mở viewer ẩn (cần ENABLE_LOG_VIEW=true)
           LogTriggerWidget(
             child: const Padding(
@@ -120,27 +125,57 @@ class _ShellState extends State<_Shell> {
           ),
         ],
       ),
-      body: IndexedStack(
-        index: _tab,
+      body: Column(
         children: [
-          _DemoTab(
-            allowViewer: _allowViewer,
-            onAllowViewerChanged: (v) => setState(() => _allowViewer = v),
+          Expanded(
+            flex: _logPanelOpen ? 3 : 1,
+            child: _DemoTab(
+              allowViewer: _allowViewer,
+              onAllowViewerChanged: (v) => setState(() => _allowViewer = v),
+            ),
           ),
-          LogViewerScreen(
-            embedded: true,
-            onShare: LoggerManager.instance.shareLog,
-            onClear: LoggerManager.instance.clearAll,
+          // ── Toggle bar: tap để mở/đóng Log Viewer ──────────────
+          GestureDetector(
+            onTap: () => setState(() => _logPanelOpen = !_logPanelOpen),
+            child: Container(
+              color: _surface,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.receipt_long_outlined,
+                      color: Colors.white30, size: 15),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'LOG VIEWER',
+                    style: TextStyle(
+                      color: Colors.white38,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  const Spacer(),
+                  Icon(
+                    _logPanelOpen
+                        ? Icons.keyboard_arrow_down
+                        : Icons.keyboard_arrow_up,
+                    color: Colors.white30,
+                    size: 18,
+                  ),
+                ],
+              ),
+            ),
           ),
-        ],
-      ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _tab,
-        onTap: (i) => setState(() => _tab = i),
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.tune), label: 'Bảng điều khiển'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.receipt_long_outlined), label: 'Logs'),
+          Container(height: 1, color: _border),
+          if (_logPanelOpen)
+            Expanded(
+              flex: 2,
+              child: LogViewerScreen(
+                embedded: true,
+                onShare: LoggerManager.instance.shareLog,
+                onClear: LoggerManager.instance.clearAll,
+              ),
+            ),
         ],
       ),
     );

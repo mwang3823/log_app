@@ -161,30 +161,19 @@ class LoggerManager {
   static const _beginMarker = '=== BEGIN ENCRYPTED CONTENT ===\n';
   static const _endMarker = '\n=== END ENCRYPTED CONTENT ===';
 
-  /// Xuất toàn bộ log thành chuỗi đã mã hóa AES-256-CBC (header + ciphertext).
-  /// Trả về `null` nếu chưa có log. Dùng cho [shareLog] hoặc để preview/verify.
+  /// Xuất toàn bộ log thành ciphertext AES-256-CBC (base64) — không kèm
+  /// header/metadata để tránh lộ thuật toán & key. `null` nếu chưa có log.
   Future<String?> buildEncryptedExport() async {
     if (!isEnabled) return null;
     final logs = await LogStorage.instance.queryAll();
     if (logs.isEmpty) return null;
 
-    final now = DateTime.now();
     final plaintext = logs.map((e) => e.toText()).join('\n');
-    final encrypted = _cipher.encrypt(plaintext, iv: _aesIV).base64;
-
-    return '=== APP LOGGER ENCRYPTED LOG ===\n'
-        'Algorithm : AES-256-CBC\n'
-        'Key       : $_rawKey (padded × 32 with "0")\n'
-        'IV        : ${_rawKey.padRight(16, '0')} (padded × 16 with "0")\n'
-        'Generated : ${now.toIso8601String()}\n'
-        'Entries   : ${logs.length}\n'
-        '$_beginMarker'
-        '$encrypted'
-        '$_endMarker';
+    return _cipher.encrypt(plaintext, iv: _aesIV).base64;
   }
 
   /// Giải mã chuỗi do [buildEncryptedExport] tạo ra → plaintext gốc.
-  /// Dùng để kiểm chứng round-trip (encrypt → decrypt).
+  /// Vẫn chấp nhận file cũ có khối `BEGIN/END ENCRYPTED CONTENT`.
   String decryptExport(String export) {
     final s = export.indexOf(_beginMarker);
     final e = export.indexOf(_endMarker);

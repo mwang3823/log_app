@@ -134,6 +134,49 @@ class _DebugLogOverlayViewState extends State<DebugLogOverlayView> {
         ),
       );
 
+  void _copyLine(String text) {
+    Clipboard.setData(ClipboardData(text: text));
+    // ignore: use_build_context_synchronously
+    if (!mounted) return;
+    final overlay = Overlay.of(context);
+    final entry = OverlayEntry(
+      builder: (_) => Positioned(
+        bottom: MediaQuery.of(context).padding.bottom + 12,
+        left: 24,
+        right: 24,
+        child: IgnorePointer(
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xDD1B1B1B),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: widget.accentColor.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.check_circle, color: widget.accentColor, size: 15),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Copied',
+                      style: TextStyle(color: widget.accentColor, fontSize: 11),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(entry);
+    Future.delayed(const Duration(milliseconds: 900), entry.remove);
+  }
+
   Widget _buildLogList() => StreamBuilder<List<String>>(
         stream: DebugLogger.instance.stream,
         initialData: DebugLogger.instance.logs,
@@ -153,16 +196,42 @@ class _DebugLogOverlayViewState extends State<DebugLogOverlayView> {
               final log = logs[logs.length - 1 - i];
               final isHit = widget.highlightKeywords.any((k) => log.contains(k));
               return GestureDetector(
-                onLongPress: () => Clipboard.setData(ClipboardData(text: log)),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 1.5),
-                  child: Text(
-                    log,
-                    style: TextStyle(
-                      color: isHit ? widget.accentColor : Colors.white60,
-                      fontSize: 10,
-                      fontFamily: 'monospace',
-                    ),
+                onLongPress: () => _copyLine(log),
+                child: Container(
+                  margin: const EdgeInsets.symmetric(vertical: 1),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: isHit
+                        ? widget.accentColor.withValues(alpha: 0.07)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          log,
+                          style: TextStyle(
+                            color: isHit ? widget.accentColor : Colors.white60,
+                            fontSize: 10,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () => _copyLine(log),
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Icon(
+                            Icons.copy,
+                            size: 12,
+                            color: isHit
+                                ? widget.accentColor.withValues(alpha: 0.5)
+                                : Colors.white24,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               );
