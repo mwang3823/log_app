@@ -47,7 +47,8 @@ class LoggerManager {
 
   /// Khởi tạo: dọn log cũ + bắt mọi lỗi chưa xử lý (FlutterError + Platform).
   /// Gọi 1 lần trong `main()` trước `runApp`.
-  Future<void> init() async {
+  Future<void> init({bool maskSensitive = true}) async {
+    this.maskSensitive = maskSensitive;
     if (!isEnabled) return;
     unawaited(LogStorage.instance.cleanup());
     FlutterError.onError = (details) {
