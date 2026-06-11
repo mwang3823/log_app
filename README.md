@@ -1,766 +1,449 @@
-<div align="center">
+# 📋 log_app
 
-# app_logger
+> **Bộ công cụ logging cho Flutter** — log bền vững (Hive), che dữ liệu nhạy cảm, màn hình xem log, share file log mã hóa AES-256-CBC, và overlay debug nổi trên màn hình. Nhúng vào app bất kỳ trong vài phút.
 
-**Flutter logging package — lưu, xem, và chia sẻ log trực tiếp trên thiết bị**
-
-![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter)
-![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart)
-![Platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS-lightgrey)
-![License](https://img.shields.io/badge/license-MIT-green)
-
-</div>
+Tài liệu này viết để **đọc-và-nhúng trực tiếp**: làm tuần tự từ trên xuống, copy nguyên các block code, không cần đọc source.
 
 ---
 
-## Mục lục
+## 📑 Mục lục
 
-- [Cài đặt](#cài-đặt)
-  - [Cách 1 — Copy vào source](#cách-1--copy-vào-source)
-  - [Cách 2 — Git dependency](#cách-2--git-dependency)
-- [Khởi động](#khởi-động)
-- [API Reference](#api-reference)
-  - [info](#info)
-  - [warning](#warning)
-  - [error](#error)
-  - [exception](#exception)
-  - [apiRequest / apiResponse](#apirequest--apiresponse)
-  - [clearAll](#clearall)
-  - [openViewer](#openviewer)
-  - [pushViewer](#pushviewer)
-  - [shareLog](#sharelog)
-- [Recipes](#recipes)
-  - [Auto-log màn hình](#auto-log-màn-hình)
-  - [Dio Interceptor](#dio-interceptor)
-  - [Ẩn trên Production](#ẩn-trên-production)
-- [AI Prompt](#ai-prompt)
-- [Cấu hình](#cấu-hình)
+1. [Tổng quan & yêu cầu](#1-tổng-quan--yêu-cầu)
+2. [Cài đặt](#2-cài-đặt)
+3. [Tích hợp tối thiểu (copy 1 lần)](#3-tích-hợp-tối-thiểu-copy-1-lần)
+4. [Ghi log](#4-ghi-log)
+5. [Màn hình xem log](#5-màn-hình-xem-log)
+6. [Share & mã hóa log](#6-share--mã-hóa-log)
+7. [Overlay debug nổi](#7-overlay-debug-nổi)
+8. [Cờ cấu hình](#8-cờ-cấu-hình)
+9. [Tham chiếu API đầy đủ](#9-tham-chiếu-api-đầy-đủ)
+10. [Công thức nhúng cho AI (checklist)](#10-công-thức-nhúng-cho-ai-checklist)
+11. [Cấu trúc source](#11-cấu-trúc-source)
+12. [Troubleshooting](#12-troubleshooting)
 
 ---
 
-## Cài đặt
+## 1. Tổng quan & yêu cầu
 
-### Cách 1 — Copy vào source
+| Yêu cầu | Giá trị |
+|---|---|
+| Dart SDK | `^3.11.4` (hoạt động với Dart 3.x) |
+| Flutter | mọi nền tảng (iOS / Android / web*/ desktop) |
+| Import duy nhất | `import 'package:log_app/log_app.dart';` |
 
-Phù hợp khi muốn chỉnh sửa trực tiếp package hoặc không dùng Git.
+\* Hive hỗ trợ web; `share_plus`/`path_provider` hành vi khác nhau theo nền tảng (xem [§12](#12-troubleshooting)).
 
-**1.** Copy thư mục `app_logger/` vào workspace cùng cấp với dự án:
+**Phụ thuộc kéo theo** (đã khai báo sẵn trong package): `hive_flutter`, `share_plus`, `path_provider`, `encrypt`.
 
-```
-<workspace>/
-├── app_logger/        ← package (copy vào đây)
-└── my_app/            ← dự án Flutter của bạn
-    └── pubspec.yaml
-```
+---
 
-**2.** Khai báo `path` dependency trong `my_app/pubspec.yaml`:
+## 2. Cài đặt
+
+### 2.1 Thêm dependency
+
+Trong `pubspec.yaml` của app:
 
 ```yaml
 dependencies:
-  flutter:
-    sdk: flutter
-  app_logger:
-    path: ../app_logger   # đường dẫn tương đối đến thư mục package
+  log_app:
+    path: ../log_app        # đường dẫn local tới package này
+    # hoặc git:
+    # log_app:
+    #   git:
+    #     url: https://github.com/<org>/log_app.git
+    #     ref: main
 ```
 
-**3.** Chạy:
+### 2.2 Lấy package
 
 ```bash
 flutter pub get
 ```
 
----
-
-### Cách 2 — Git dependency
-
-Phù hợp khi package được host trên GitHub, không cần copy thủ công. Mỗi lần có cập nhật chỉ cần chạy `flutter pub upgrade`.
-
-**Lấy từ nhánh `1.0.0`:**
-
-```yaml
-dependencies:
-  flutter:
-    sdk: flutter
-  app_logger:
-    git:
-      url: https://github.com/<your-org>/app_logger.git
-      ref: 1.0.0
-```
-
-**Ghim một commit cụ thể (khuyến nghị cho production):**
-
-```yaml
-dependencies:
-  flutter:
-    sdk: flutter
-  app_logger:
-    git:
-      url: https://github.com/<your-org>/app_logger.git
-      ref: a1b2c3d4   # commit hash
-```
-
-**Nếu package nằm trong subdirectory của mono-repo:**
-
-```yaml
-dependencies:
-  app_logger:
-    git:
-      url: https://github.com/<your-org>/monorepo.git
-      path: packages/app_logger
-      ref: 1.0.0
-```
-
-Chạy:
-
-```bash
-flutter pub get
-# Để cập nhật lên commit mới nhất:
-flutter pub upgrade app_logger
-```
+> Không cần cấu hình native/permission nào cho luồng cơ bản. Hive tự khởi tạo qua `path_provider`; share dùng thư mục tạm của hệ thống.
 
 ---
 
-**Import (giống nhau cho cả 2 cách):**
+## 3. Tích hợp tối thiểu (copy 1 lần)
+
+Đây là bộ khung **đủ dùng**: khởi tạo logger, bắt lỗi toàn cục, nhúng overlay debug. Dán đè `main.dart` (hoặc ghép vào app sẵn có).
 
 ```dart
-import 'package:app_logger/app_logger.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:log_app/log_app.dart';
 
-// Singleton dùng xuyên suốt app
-final logger = LoggerManager.instance;
-```
-
----
-
-## Khởi động
-
-Gọi `init()` một lần duy nhất trong `main()`, trước `runApp()`:
-
-```dart
 void main() {
+  // runZonedGuarded để bắt cả lỗi async chưa xử lý.
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
-      await LoggerManager.instance.init();
+      await LoggerManager.instance.init();   // (1) bắt buộc, gọi 1 lần
       runApp(const MyApp());
     },
     (error, stack) =>
         LoggerManager.instance.exception(error, stack, category: 'ZoneError'),
   );
 }
-```
 
-`init()` tự động:
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
 
-| | Hành động |
-|:---:|:---|
-| **Dọn dẹp** | Xóa log cũ hơn **2 ngày**, cắt về tối đa **1000 bản ghi** |
-| **Flutter hook** | `FlutterError.onError` → ghi toàn bộ lỗi framework |
-| **Platform hook** | `PlatformDispatcher.onError` → ghi lỗi native |
-
----
-
-## API Reference
-
-### `info`
-
-Dùng cho hành động người dùng và sự kiện thông thường.
-
-```dart
-// Signature
-logger.info(String message, {String? data, String? category});
-```
-
-```dart
-// Demo — Auth
-logger.info('Login success: john_doe',        category: 'Auth');
-logger.info('Logout',                          category: 'Auth');
-
-// Demo — Navigation
-logger.info('Open: HomeScreen',                category: 'Navigation');
-logger.info('Back: ProfileScreen',             category: 'Navigation');
-
-// Demo — Data
-logger.info('Load products: page=2 count=20', category: 'Data');
-logger.info('Add to cart: id=42 qty=3',        category: 'Cart');
-
-// Demo — UI
-logger.info('Tap: CheckoutButton',             category: 'UI');
-logger.info('Submit: RegisterForm',
-    data: 'fields=5 valid=true',              category: 'UI');
-```
-
----
-
-### `warning`
-
-Dùng cho tình huống bất thường nhưng chưa gây lỗi.
-
-```dart
-// Signature
-logger.warning(String message, {String? data, String? category});
-```
-
-```dart
-// Demo — Performance
-logger.warning('Response chậm: 820ms',
-    data: 'url=/api/products threshold=500ms', category: 'Performance');
-
-// Demo — Network
-logger.warning('Retry attempt 2/3',
-    data: 'url=/api/orders',                  category: 'Network');
-
-// Demo — Auth
-logger.warning('Token hết hạn sau 5 phút',   category: 'Auth');
-
-// Demo — Cache
-logger.warning('Cache miss: user_profile_42', category: 'Cache');
-
-// Demo — Data
-logger.warning('Trường `discount` bị null — dùng fallback 0',
-    data: 'orderId=99',                        category: 'Data');
-```
-
----
-
-### `error`
-
-Dùng cho lỗi đã được bắt và xử lý (không có stacktrace).
-
-```dart
-// Signature
-logger.error(String message, {String? data, String? category});
-```
-
-```dart
-// Demo — API
-logger.error('404 GET /api/products/999',
-    data: '{"message":"Not found"}',          category: 'API');
-logger.error('500 POST /api/orders',
-    data: '{"message":"Internal server error"}', category: 'API');
-
-// Demo — Parser
-logger.error('Parse failed: field=createdAt',
-    data: 'value="not-a-date"',               category: 'Parser');
-
-// Demo — Form
-logger.error('Validate: email — sai định dạng', category: 'Form');
-logger.error('Validate: phone — thiếu 10 số',   category: 'Form');
-
-// Demo — Data
-logger.error('Not found: productId=999',      category: 'Data');
-```
-
----
-
-### `exception`
-
-Dùng trong `catch` block — tự động lưu kèm stacktrace đầy đủ.
-
-```dart
-// Signature
-logger.exception(Object error, StackTrace stack, {String? category});
-```
-
-```dart
-// Demo — Network
-Future<List<Product>> fetchProducts() async {
-  try {
-    final response = await dio.get('/api/products');
-    return (response.data as List).map(Product.fromJson).toList();
-  } catch (e, stack) {
-    await logger.exception(e, stack, category: 'ProductRepository');
-    return [];
-  }
-}
-
-// Demo — JSON parse
-Future<User?> parseUser(String json) async {
-  try {
-    return User.fromJson(jsonDecode(json));
-  } catch (e, stack) {
-    await logger.exception(e, stack, category: 'UserParser');
-    return null;
-  }
-}
-
-// Demo — Database
-Future<void> saveOrder(Order order) async {
-  try {
-    await db.insert('orders', order.toMap());
-  } catch (e, stack) {
-    await logger.exception(e, stack, category: 'OrderDao');
-    rethrow;
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      // (2) overlay debug nổi — chỉ hiện ở debug mode (kDebugMode).
+      builder: (context, child) => DebugLogOverlayHost(child: child),
+      home: const HomePage(),
+    );
   }
 }
 ```
 
----
+Chỉ **2 điểm bắt buộc/khuyến nghị**:
+1. `await LoggerManager.instance.init();` trước `runApp` — dọn log cũ + cài bắt lỗi toàn cục.
+2. `DebugLogOverlayHost` trong `MaterialApp.builder` — tùy chọn, để có overlay nổi.
 
-### `apiRequest` / `apiResponse`
-
-Log HTTP request/response dưới dạng curl. **Tự động mask** các field nhạy cảm — không cần xử lý thủ công.
-
-```dart
-// Signature
-logger.apiRequest({
-  required String method,
-  required String url,
-  Map<String, dynamic>? headers,
-  Map<String, dynamic>? body,
-});
-
-logger.apiResponse({
-  required String url,
-  required int statusCode,
-  dynamic body,
-  Duration? duration,
-});
-```
-
-```dart
-// Demo — Login
-Future<void> login(String username, String password) async {
-  final sw = Stopwatch()..start();
-
-  await logger.apiRequest(
-    method:  'POST',
-    url:     'https://api.example.com/v1/auth/login',
-    headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
-    body:    {'username': username, 'password': password, 'otp': otp},
-    // password, otp bị tự động che → ***
-  );
-
-  final res = await dio.post('/v1/auth/login',
-      data: {'username': username, 'password': password});
-  sw.stop();
-
-  await logger.apiResponse(
-    url:        'https://api.example.com/v1/auth/login',
-    statusCode: res.statusCode!,
-    body:       res.data,
-    duration:   sw.elapsed,
-  );
-}
-```
-
-Log được lưu dạng curl — paste thẳng vào terminal để replay:
-
-```bash
-# REQUEST
-curl -X POST \
-  'https://api.example.com/v1/auth/login' \
-  -H 'Content-Type: application/json' \
-  -H 'Authorization: ***' \
-  -d '{"username":"john_doe","password":"***","otp":"***"}'
-
-# RESPONSE  200  (342ms)
-{"access_token":"***","expires_in":3600}
-```
-
-<details>
-<summary><strong>Các field tự động bị che <code>***</code></strong></summary>
-
-| Nhóm | Keys |
-|:---|:---|
-| Mật khẩu | `password`, `passwd`, `pwd`, `secret` |
-| Token | `token`, `access_token`, `refresh_token`, `authorization`, `auth` |
-| Bảo mật | `otp`, `pin`, `cvv` |
-| CCCD | `cccd`, `cmnd` |
-| Ngân hàng | `account_number`, `card_number`, `bank_account` |
-
-</details>
+Xong. Giờ gọi log ở bất kỳ đâu.
 
 ---
 
-### `clearAll`
-
-Xóa toàn bộ log khỏi database.
+## 4. Ghi log
 
 ```dart
-// Signature
-Future<void> clearAll();
+final log = LoggerManager.instance;
+
+// 4 mức cơ bản — tham số: message, {data, category}
+log.info('Login success: user_42', category: 'Auth');
+log.warning('Cache miss: profile_42', category: 'Cache');
+log.error('Validate phone failed', category: 'Form', data: 'value=abc');
+
+// Exception kèm stacktrace
+try {
+  riskyCall();
+} catch (e, s) {
+  log.exception(e, s, category: 'Checkout');
+}
 ```
+
+### 4.1 Log API (tự che dữ liệu nhạy cảm)
+
+`apiRequest` lưu request dưới dạng **lệnh `curl`** copy-paste được; `apiResponse` lưu JSON. Cả hai **tự mask** các key nhạy cảm.
 
 ```dart
-// Demo — khi đăng xuất
-Future<void> logout() async {
-  await authService.revokeToken();
-  logger.info('Logout: $username', category: 'Auth');
-  await logger.clearAll();   // xóa log trước khi người dùng tiếp theo đăng nhập
-  router.go('/login');
-}
+final sw = Stopwatch()..start();
 
-// Demo — khi đổi tài khoản
-Future<void> switchAccount(String newUserId) async {
-  await logger.clearAll();
-  await authService.loginAs(newUserId);
-}
+await log.apiRequest(
+  method: 'POST',
+  url: 'https://api.example.com/v1/login',
+  headers: {'Content-Type': 'application/json'},
+  body: {'username': 'demo', 'password': 'secret', 'otp': '123456'},
+  //                          └── password, otp → "***" trong log
+);
+
+final res = await http.post(...);
+sw.stop();
+
+await log.apiResponse(
+  url: 'https://api.example.com/v1/login',
+  statusCode: res.statusCode,
+  body: {'access_token': '...', 'user': {'id': 42}},  // access_token → "***"
+  duration: sw.elapsed,
+);
 ```
+
+**Key bị mask** (không phân biệt hoa/thường, áp dụng cả map lồng nhau):
+`password, passwd, pwd, secret, token, access_token, refresh_token, authorization, auth, otp, pin, cvv, cccd, cmnd, account_number, card_number, bank_account`.
+
+Tắt mask lúc chạy (vd môi trường dev): `LoggerManager.instance.maskSensitive = false;`
+
+### 4.2 Tự động bắt lỗi
+
+Sau `init()`, các lỗi sau được log tự động (category `FlutterError` / `PlatformError`), không cần làm gì thêm:
+- `FlutterError.onError` (lỗi build/render).
+- `PlatformDispatcher.instance.onError` (lỗi chưa bắt ở tầng engine).
+- Lỗi trong zone nếu bạn dùng `runZonedGuarded` như [§3](#3-tích-hợp-tối-thiểu-copy-1-lần).
 
 ---
 
-### `openViewer`
+## 5. Màn hình xem log
 
-Mở Log Viewer — **kiểm tra flag `ENABLE_LOG_VIEW`** trước khi mở. An toàn để gọi trên production.
+`LogViewerScreen` có thống kê, tìm kiếm, lọc theo mức, xem chi tiết, copy. Hai cách dùng:
+
+### 5.1 Mở full-screen
 
 ```dart
-// Signature
-void openViewer(BuildContext context);
+// Luôn mở (app tự kiểm soát quyền — vd màn hình developer):
+LoggerManager.instance.pushViewer(context);
+
+// Mở có điều kiện cờ ENABLE_LOG_VIEW (an toàn cho production):
+LoggerManager.instance.openViewer(context);
 ```
 
+### 5.2 Nhúng làm 1 tab/trang
+
 ```dart
-// Demo — secret gesture (tap 7× vào logo trong 3 giây)
-LogTriggerWidget(
-  child: Image.asset('assets/images/logo.png'),
-  // tự gọi openViewer() khi trigger
+LogViewerScreen(
+  embedded: true,
+  onShare: LoggerManager.instance.shareLog,   // nút share trên thanh
+  onClear: LoggerManager.instance.clearAll,   // nút clear trên thanh
 )
-
-// Demo — menu trong debug build
-if (kDebugMode)
-  ListTile(
-    leading: const Icon(Icons.bug_report),
-    title: const Text('App Logs'),
-    onTap: () => LoggerManager.instance.openViewer(context),
-  ),
-
-// Demo — build flag
-if (LogConfig.enableLogView)
-  ElevatedButton(
-    onPressed: () => LoggerManager.instance.openViewer(context),
-    child: const Text('Xem log'),
-  ),
 ```
 
-Build flag để bật Viewer:
+### 5.3 Lối vào ẩn (tap 7×)
 
-```bash
-flutter run   --dart-define=ENABLE_LOG_VIEW=true
-flutter build apk --dart-define=ENABLE_LOG_VIEW=true
-```
-
----
-
-### `pushViewer`
-
-Mở Log Viewer — **không kiểm tra flag**, ứng dụng tự kiểm soát quyền truy cập.
+Bọc widget bất kỳ bằng `LogTriggerWidget`; tap 7 lần trong 3 giây → gọi `openViewer` (tự kiểm tra cờ, an toàn để giữ trên production):
 
 ```dart
-// Signature
-void pushViewer(BuildContext context);
-```
-
-```dart
-// Demo — role-based access trong Settings screen
-ListTile(
-  title: const Text('Developer Logs'),
-  subtitle: const Text('Chỉ hiển thị với Developer / QA'),
-  onTap: () {
-    if (currentUser.role == 'DEVELOPER' || currentUser.role == 'QA') {
-      LoggerManager.instance.pushViewer(context);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Không có quyền truy cập')),
-      );
-    }
-  },
-)
-
-// Demo — admin panel
-Future<void> openAdminLogs(BuildContext context) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (_) => const AlertDialog(
-      title: Text('Xác nhận'),
-      content: Text('Bạn sắp xem log hệ thống.'),
+AppBar(
+  actions: [
+    LogTriggerWidget(
+      child: const Padding(
+        padding: EdgeInsets.all(12),
+        child: Icon(Icons.radar),
+      ),
     ),
-  );
-  if (confirmed == true) {
-    LoggerManager.instance.pushViewer(context);
-  }
-}
-```
-
-**Tính năng của Log Viewer:**
-
-| Tính năng | Chi tiết |
-|:---|:---|
-| Tìm kiếm | Realtime in-memory, không query lại DB |
-| Filter | Theo level với badge số lượng: `ALL 20 · I 5 · W 2 · E 1 · X 0 · A 12` |
-| Pull-to-refresh | Làm mới danh sách |
-| Tap | Xem chi tiết — `SelectableText`, bôi đen và copy được |
-| Long-press | Copy nhanh toàn bộ entry |
-| API detail | Hiển thị dạng curl trong màn hình chi tiết |
-| AppBar | Nút Share và Clear |
-
----
-
-### `shareLog`
-
-Xuất toàn bộ log ra file `.txt` mã hóa AES-256-CBC và mở share sheet.
-
-```dart
-// Signature
-Future<void> shareLog();
-```
-
-```dart
-// Demo — nút trong Log Viewer hoặc Settings
-ElevatedButton.icon(
-  icon: const Icon(Icons.share),
-  label: const Text('Gửi log cho dev'),
-  onPressed: () async {
-    await LoggerManager.instance.shareLog();
-    // Share sheet tự hiện lên
-    // File: app_logs_20260609_091500.txt
-  },
+  ],
 )
-
-// Demo — gửi log tự động khi crash (sau khi khởi động lại)
-Future<void> checkAndShareCrashLog(BuildContext context) async {
-  if (await CrashDetector.hasPendingCrash()) {
-    final share = await showDialog<bool>(...);
-    if (share == true) {
-      await LoggerManager.instance.shareLog();
-    }
-  }
-}
 ```
-
-File xuất ra: `app_logs_20260609_091500.txt`
-
-```
-=== APP LOGGER ENCRYPTED LOG ===
-Algorithm : AES-256-CBC
-Key       : WAO_IS_DA_BEST (padded × 32 with "0")
-IV        : WAO_IS_DA_BEST00 (padded × 16 with "0")
-Generated : 2026-06-09T09:15:00.000
-Entries   : 42
-=== BEGIN ENCRYPTED CONTENT ===
-[base64 encrypted data]
-=== END ENCRYPTED CONTENT ===
-```
-
-<details>
-<summary><strong>Giải mã bằng Python</strong></summary>
-
-```python
-from Crypto.Cipher import AES
-from Crypto.Util.Padding import unpad
-import base64
-
-key = b'WAO_IS_DA_BEST000000000000000000'  # 32 bytes
-iv  = b'WAO_IS_DA_BEST00'                   # 16 bytes
-
-with open('app_logs_xxx.txt', 'r') as f:
-    content = f.read()
-
-b64 = content.split('=== BEGIN ENCRYPTED CONTENT ===\n')[1]
-b64 = b64.split('\n=== END ENCRYPTED CONTENT ===')[0].strip()
-
-cipher = AES.new(key, AES.MODE_CBC, iv)
-plain  = unpad(cipher.decrypt(base64.b64decode(b64)), 16).decode('utf-8')
-print(plain)
-```
-
-</details>
-
-<details>
-<summary><strong>Giải mã bằng Dart</strong></summary>
-
-```dart
-import 'package:encrypt/encrypt.dart' as enc;
-
-const rawKey = 'WAO_IS_DA_BEST';
-final key    = enc.Key.fromUtf8(rawKey.padRight(32, '0'));
-final iv     = enc.IV.fromUtf8(rawKey.padRight(16, '0'));
-final cipher = enc.Encrypter(enc.AES(key, mode: enc.AESMode.cbc));
-
-String decrypt(String base64Ciphertext) =>
-    cipher.decrypt64(base64Ciphertext, iv: iv);
-```
-
-</details>
 
 ---
 
-## Recipes
+## 6. Share & mã hóa log
 
-### Auto-log màn hình
+Xuất toàn bộ log ra file `.txt` **mã hóa AES-256-CBC** rồi mở share sheet:
 
 ```dart
-class AppLogObserver extends NavigatorObserver {
-  @override
-  void didPush(Route r, Route? p) =>
-      LoggerManager.instance.info('Open: ${r.settings.name}', category: 'Navigation');
+await LoggerManager.instance.shareLog();
+```
 
-  @override
-  void didPop(Route r, Route? p) =>
-      LoggerManager.instance.info('Back: ${r.settings.name}', category: 'Navigation');
+Cần preview/verify ciphertext **trong app** (không qua share sheet):
+
+```dart
+// Tạo chuỗi đã mã hóa (header + ciphertext); null nếu chưa có log.
+final String? export = await LoggerManager.instance.buildEncryptedExport();
+
+// Giải mã ngược lại để kiểm chứng round-trip:
+if (export != null) {
+  final String plaintext = LoggerManager.instance.decryptExport(export);
+  // plaintext == nội dung log gốc
 }
+```
 
+> ⚠️ Mã hóa dùng key/IV cố định cô-đơn trong code — đây là **lớp che cơ bản** khi truyền file log, **không** thay cho bảo mật phía server. Đổi key tại `LoggerManager._rawKey` nếu cần.
+
+---
+
+## 7. Overlay debug nổi
+
+Nút bug 🐞 kéo-thả, bấm để bung panel log realtime ngay trên thiết bị (không cần cắm máy xem console).
+
+### 7.1 Bật mặc định (debug-only)
+
+```dart
 MaterialApp(
-  navigatorObservers: [AppLogObserver()],
-)
+  builder: (context, child) => DebugLogOverlayHost(child: child),
+);
 ```
 
----
+`DebugLogOverlayHost` chỉ hiện khi `kDebugMode` (mặc định). Mọi log qua `LoggerManager` tự động xuất hiện trong overlay.
 
-### Dio Interceptor
+### 7.2 Tùy biến / ép bật ở release
 
 ```dart
-class AppLogInterceptor extends Interceptor {
-  @override
-  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    LoggerManager.instance.apiRequest(
-      method:  options.method,
-      url:     options.uri.toString(),
-      headers: Map<String, dynamic>.from(options.headers),
-      body:    options.data is Map
-          ? Map<String, dynamic>.from(options.data as Map)
-          : null,
-    );
-    handler.next(options);
-  }
+DebugLogOverlayHost(
+  enabled: true, // ép hiện cả ở release (null = theo kDebugMode)
+  overlay: const DebugLogOverlayView(
+    title: 'APP LOG',
+    accentColor: Color(0xFF00E5FF),
+    initialPosition: Offset(16, 120),
+    panelHeightFactor: 0.6,
+    highlightKeywords: ['token', 'noti', 'error'], // dòng chứa keyword được tô nhấn
+  ),
+  child: child,
+);
+```
 
-  @override
-  void onResponse(Response response, ResponseInterceptorHandler handler) {
-    LoggerManager.instance.apiResponse(
-      url:        response.requestOptions.uri.toString(),
-      statusCode: response.statusCode ?? 0,
-      body:       response.data is Map
-          ? Map<String, dynamic>.from(response.data as Map)
-          : null,
-    );
-    handler.next(response);
-  }
+### 7.3 Đẩy dòng thủ công vào overlay
 
-  @override
-  void onError(DioException err, ErrorInterceptorHandler handler) {
-    LoggerManager.instance.error(
-      '${err.response?.statusCode ?? "Network"} ${err.requestOptions.path}',
-      data: err.message,
-      category: 'HTTP',
-    );
-    handler.next(err);
-  }
-}
-
-final dio = Dio()..interceptors.add(AppLogInterceptor());
+```dart
+dlog('FCM token: $token');                 // shorthand
+DebugLogger.instance.log('raw payload...'); // tương đương
+DebugLogger.instance.clear();               // xóa buffer overlay
 ```
 
 ---
 
-### Ẩn trên Production
+## 8. Cờ cấu hình
 
-| Cách | Mô tả | Phù hợp |
-|:---|:---|:---|
-| **Build flag** | Tree-shake toàn bộ Viewer khỏi binary | Production APK/IPA |
-| **Secret gesture** | Tap 7× vào widget bất kỳ trong 3 giây | Dev / QA trên thiết bị thật |
-| **Role check** | `pushViewer` + kiểm tra role từ server | Internal tools / admin |
+### 8.1 Compile-time (`--dart-define`)
 
-**Build flag (khuyến nghị):**
+| Cờ | Mặc định | Ý nghĩa |
+|---|---|---|
+| `ENABLE_LOG` | `true` | Bật/tắt **toàn bộ** việc ghi log. |
+| `ENABLE_LOG_VIEW` | `false` | Cho phép `openViewer` mở màn hình log (lối vào ẩn). |
 
 ```bash
-# Viewer tồn tại trong binary
-flutter run   --dart-define=ENABLE_LOG_VIEW=true
-flutter build apk --dart-define=ENABLE_LOG_VIEW=true
-
-# Viewer bị loại hoàn toàn (mặc định)
-flutter build apk
-flutter build ipa
+flutter run --dart-define=ENABLE_LOG_VIEW=true     # bật lối vào viewer
+flutter build apk --dart-define=ENABLE_LOG=false   # tắt hẳn log ở release
 ```
 
-**Secret gesture:**
+### 8.2 Runtime (đổi trong code)
+
+| Thuộc tính | Mặc định | Ý nghĩa |
+|---|---|---|
+| `LoggerManager.instance.maskSensitive` | `true` | Che dữ liệu nhạy cảm trong log API. |
+| `DebugLogger.instance.mirrorToConsole` | `true` | In mỗi entry overlay ra `debugPrint`. |
+| `DebugLogger.instance.maxEntries` | `300` | Số dòng overlay giữ trong RAM. |
+| `DebugLogOverlayHost(enabled: ...)` | `kDebugMode` | Hiện/ẩn overlay. |
+
+### 8.3 Hằng số lưu trữ (`LogConfig`)
+
+`maxLogs = 1000` (quota Hive) · `retentionDays = 2` (số ngày giữ log).
+
+---
+
+## 9. Tham chiếu API đầy đủ
+
+> Tất cả truy cập qua `import 'package:log_app/log_app.dart';`
+
+### `LoggerManager` — singleton `LoggerManager.instance`
 
 ```dart
-// Tap 7× vào logo trong 3 giây → mở Viewer
-LogTriggerWidget(
-  child: Image.asset('assets/images/logo.png'),
-)
+Future<void> init();
+Future<void> log(LogLevel level, String message,
+    {String? data, String? stackTrace, String category = ''});
+Future<void> info(String message,    {String? data, String category = ''});
+Future<void> warning(String message, {String? data, String category = ''});
+Future<void> error(String message,   {String? data, String category = ''});
+Future<void> exception(Object err, StackTrace stack, {String category = ''});
+Future<void> apiRequest({required String method, required String url,
+    Map<String, dynamic>? headers, Map<String, dynamic>? body});
+Future<void> apiResponse({required String url, required int statusCode,
+    Map<String, dynamic>? body, Duration? duration});
+Future<void> clearAll();
+Future<String?> buildEncryptedExport();   // header + ciphertext, null nếu rỗng
+String decryptExport(String export);      // ciphertext → plaintext
+Future<void> shareLog();                  // mã hóa + mở share sheet
+void openViewer(BuildContext context);    // chỉ khi ENABLE_LOG_VIEW
+void pushViewer(BuildContext context);    // luôn mở
+bool maskSensitive;                        // get/set, mặc định true
+static const bool isEnabled;               // = LogConfig.enabled
+```
+
+### `DebugLogger` — singleton `DebugLogger.instance`
+
+```dart
+void log(String message);   // tự gắn timestamp [HH:mm:ss]
+void clear();
+Stream<List<String>> get stream;
+List<String> get logs;
+int maxEntries;             // mặc định 300
+bool mirrorToConsole;       // mặc định true
+// top-level: void dlog(String message);
+```
+
+### Widget
+
+```dart
+DebugLogOverlayHost({required Widget? child, bool? enabled,
+    DebugLogOverlayView overlay});
+DebugLogOverlayView({String title, Color accentColor, Offset initialPosition,
+    double panelHeightFactor, List<String> highlightKeywords});
+LogViewerScreen({Future<void> Function()? onShare,
+    Future<void> Function()? onClear, bool embedded});
+LogTriggerWidget({required Widget child});
+```
+
+### Model & storage
+
+```dart
+enum LogLevel { info, warning, error, exception, api }
+
+class LogEntry {
+  final DateTime timestamp; final LogLevel level; final String category;
+  final String message; final String? data; final String? stackTrace;
+  String get levelLabel; String toText();
+  factory LogEntry.fromMap(Map<String, dynamic>); Map<String, dynamic> toMap();
+}
+
+// LogStorage.instance
+Future<void> insert(LogEntry entry);
+Future<List<LogEntry>> queryAll();   // mới nhất ở đầu
+Future<int> count();
+Future<void> deleteAll();
+Future<void> cleanup();              // dọn quá hạn + vượt quota
+
+// LogConfig (const)
+LogConfig.enabled; LogConfig.enableLogView; LogConfig.maxLogs; LogConfig.retentionDays;
 ```
 
 ---
 
-## AI Prompt
+## 10. Công thức nhúng cho AI (checklist)
 
-Paste prompt sau vào Claude / ChatGPT sau khi đã thêm package vào dự án:
+Khi tích hợp `log_app` vào một app Flutter có sẵn, thực hiện đúng các bước:
 
-<details>
-<summary><strong>Xem prompt</strong></summary>
+1. **Dependency** — thêm `log_app` (path/git) vào `pubspec.yaml` → `flutter pub get`.
+2. **Khởi tạo** — trong `main()`: `WidgetsFlutterBinding.ensureInitialized();` rồi `await LoggerManager.instance.init();` **trước** `runApp`. Bọc bằng `runZonedGuarded(..., (e, s) => LoggerManager.instance.exception(e, s, category: 'ZoneError'))` để bắt lỗi async.
+3. **Overlay (tùy chọn)** — thêm `builder: (context, child) => DebugLogOverlayHost(child: child)` vào `MaterialApp` đang dùng. KHÔNG đặt overlay ngoài `MaterialApp` (cần `Directionality`/`MediaQuery`).
+4. **Thay log hiện có** — đổi `print`/`debugPrint` thành `LoggerManager.instance.info/warning/error(...)`; đổi log gọi API thành cặp `apiRequest`/`apiResponse`.
+5. **Lối vào viewer** — thêm `LogTriggerWidget` (tap 7×) hoặc một nút gọi `pushViewer(context)`; hoặc nhúng `LogViewerScreen(embedded: true, onShare:..., onClear:...)` làm 1 tab.
+6. **Share** — nối nút "Gửi log" tới `LoggerManager.instance.shareLog()`.
+7. **Production** — nếu cần tắt log khi release: build với `--dart-define=ENABLE_LOG=false`; viewer ẩn: để `ENABLE_LOG_VIEW=false` (mặc định).
 
-```
-Tôi vừa thêm package `app_logger` vào dự án Flutter này (pubspec.yaml đã có, đã pub get).
-Import: import 'package:app_logger/app_logger.dart';
-Singleton: LoggerManager.instance (gọi tắt: logger)
+Ràng buộc quan trọng:
+- `init()` chỉ gọi **một lần**.
+- Mọi widget của thư viện phải nằm **dưới** `MaterialApp`.
+- `openViewer` không mở nếu `ENABLE_LOG_VIEW=false`; dùng `pushViewer` khi muốn luôn mở.
 
-Hãy thêm logging vào TOÀN BỘ source code trong thư mục lib/ theo quy tắc sau:
-
-━━━ SETUP ━━━
-Trong main():
-  - Bọc toàn bộ bằng runZonedGuarded(...)
-  - Gọi await LoggerManager.instance.init() trước runApp()
-  - Trong error handler của runZonedGuarded: logger.exception(error, stack, category: 'ZoneError')
-  - Thêm NavigatorObserver để log màn hình (didPush → info 'Open: name', didPop → info 'Back: name')
-
-━━━ INFO — hành động người dùng ━━━
-Dùng: logger.info(message, category: '...')
-Áp dụng khi:
-  - initState() của mỗi Screen → info('Open: ScreenName', category: 'Navigation')
-  - dispose() của mỗi Screen → info('Close: ScreenName', category: 'Navigation')
-  - Đăng nhập thành công → info('Login: $username', category: 'Auth')
-  - Đăng xuất → info('Logout: $username', category: 'Auth')
-  - Load/refresh dữ liệu → info('Load $resource page=$n', category: 'Data')
-  - User bấm nút quan trọng → info('Tap: ButtonName', category: 'UI')
-  - Submit form → info('Submit: FormName', data: 'result', category: 'UI')
-  - Đăng xuất + xóa log: logger.clearAll() sau khi log Logout
-
-━━━ WARNING — bất thường chưa lỗi ━━━
-Dùng: logger.warning(message, data: '...', category: '...')
-Áp dụng khi:
-  - Response time > 500ms → warning('Slow response: ${ms}ms', data: 'url=...', category: 'Performance')
-  - Cache miss → warning('Cache miss: $key', category: 'Cache')
-  - Retry → warning('Retry $n: $url', category: 'Network')
-  - Token/session sắp hết hạn → warning('Token expires in ${min}m', category: 'Auth')
-
-━━━ ERROR — lỗi đã xử lý ━━━
-Dùng: logger.error(message, data: '...', category: '...')
-Áp dụng khi:
-  - API trả về HTTP error (4xx/5xx) → error('$status $url', data: body, category: 'API')
-  - Parse dữ liệu thất bại → error('Parse: $field', category: 'Parser')
-  - Validation thất bại → error('Validate: $field — $reason', category: 'Form')
-
-━━━ EXCEPTION — exception có stacktrace ━━━
-Dùng: logger.exception(e, stack, category: '...')
-Bắt buộc trong MỌI catch block.
-Category = tên class hoặc module đang xử lý.
-
-━━━ API — PHẢI dùng apiRequest + apiResponse ━━━
-Dùng Stopwatch để đo duration.
-  TRƯỚC request: logger.apiRequest(method, url, headers, body)
-  SAU response:  logger.apiResponse(url, statusCode, body, duration)
-  KHÔNG cần mask thủ công — package tự mask các field nhạy cảm.
-
-━━━ KHÔNG LOG ━━━
-  - Data payload lớn hơn 500 ký tự (tóm tắt thay vì toàn bộ)
-  - Log trong vòng lặp (log kết quả, không log từng iteration)
-
-━━━ YÊU CẦU ━━━
-  - Giữ nguyên logic hiện tại, chỉ THÊM lệnh log
-  - Ưu tiên: main.dart → screens → services/repositories → models
-  - Trả về danh sách file đã sửa
-```
-
-</details>
+Snippet nhúng tối thiểu: xem [§3](#3-tích-hợp-tối-thiểu-copy-1-lần).
 
 ---
 
-## Cấu hình
+## 11. Cấu trúc source
 
-Chỉnh trong `app_logger/lib/src/log_config.dart`:
+```
+log_app/
+├── lib/
+│   ├── log_app.dart               # 📦 barrel — export API public (import file này)
+│   ├── main.dart                  # 🧪 example app (chạy để verify mọi chức năng)
+│   └── src/
+│       ├── log_config.dart        # cấu hình & cờ build
+│       ├── log_entry.dart         # LogLevel + LogEntry
+│       ├── log_storage.dart       # lưu trữ Hive
+│       ├── logger_manager.dart    # API ghi log + mask + share/mã hóa + viewer
+│       ├── debug_logger.dart      # buffer overlay + dlog()
+│       ├── debug_log_overlay.dart # overlay nổi (View + Host)
+│       └── log_viewer_screen.dart # màn hình xem log
+└── README.md
+```
 
-| Key | Mặc định | Dart define | Mô tả |
-|:---|:---:|:---|:---|
-| `ENABLE_LOG` | `true` | `--dart-define=ENABLE_LOG=false` | Bật/tắt toàn bộ module |
-| `ENABLE_LOG_VIEW` | `false` | `--dart-define=ENABLE_LOG_VIEW=true` | Bật/tắt Log Viewer |
-| `maxLogs` | `1000` | — | Số bản ghi tối đa |
-| `retentionDays` | `2` | — | Số ngày lưu log |
+**Chạy example để verify:**
+
+```bash
+flutter run --dart-define=ENABLE_LOG_VIEW=true
+```
+
+Tab **Bảng điều khiển** có công tắc bật/tắt (overlay, mirror console, mask, gate viewer) và nút trigger cho từng nhóm chức năng (INFO/WARNING/ERROR/EXCEPTION/API/overlay/share). Tab **Logs** xem kết quả.
+
+---
+
+## 12. Troubleshooting
+
+| Triệu chứng | Nguyên nhân & cách xử lý |
+|---|---|
+| Overlay không hiện | Đặt `DebugLogOverlayHost` **trong** `MaterialApp.builder`, không phải ngoài. Ở release phải set `enabled: true`. |
+| `openViewer` không làm gì | Cờ `ENABLE_LOG_VIEW=false`. Chạy với `--dart-define=ENABLE_LOG_VIEW=true` hoặc dùng `pushViewer`. |
+| Log không được lưu | Cờ `ENABLE_LOG=false`, hoặc quên `await ...init()`. |
+| Dữ liệu nhạy cảm vẫn hiện | Key không nằm trong danh sách mask ([§4.1](#41-log-api-tự-che-dữ-liệu-nhạy-cảm)) — đặt đúng tên key, hoặc kiểm tra `maskSensitive`. |
+| `shareLog` không mở gì | Chưa có log nào (`buildEncryptedExport` trả `null`). Tạo vài log trước. |
+| Web: share/đường dẫn lỗi | `share_plus`/`path_provider` hành vi khác trên web — luồng share file có thể không khả dụng; phần lưu Hive & viewer vẫn chạy. |
+
+---
+
+<div align="center">
+
+**log_app** · Flutter logging toolkit · Hive · AES-256-CBC · Debug overlay
+
+</div>
