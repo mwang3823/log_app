@@ -27,8 +27,11 @@ class LoggerManager {
   /// Che dữ liệu nhạy cảm trong log API (mặc định bật). Có thể đổi lúc chạy.
   bool maskSensitive = true;
 
+  /// Timer dọn log quá hạn định kỳ khi app đang chạy.
+  Timer? _cleanupTimer;
+
   // ── AES-256-CBC  key = WAO_IS_DA_BEST padded ────────────────────────────────
-  static const _rawKey = 'WAO_IS_DA_BEST';
+  static const _rawKey = 'WAO123';
   static final _aesKey = enc.Key.fromUtf8(_rawKey.padRight(32, '0'));
   static final _aesIV = enc.IV.fromUtf8(_rawKey.padRight(16, '0'));
   static final _cipher = enc.Encrypter(enc.AES(_aesKey, mode: enc.AESMode.cbc));
@@ -47,10 +50,29 @@ class LoggerManager {
 
   /// Khởi tạo: dọn log cũ + bắt mọi lỗi chưa xử lý (FlutterError + Platform).
   /// Gọi 1 lần trong `main()` trước `runApp`.
-  Future<void> init({bool maskSensitive = true}) async {
+  Future<void> init({
+    bool maskSensitive = true,
+    int? maxLogs,
+    int? retentionDays,
+    int? cleanupIntervalMinutes,
+  }) async {
     this.maskSensitive = maskSensitive;
+    if (maxLogs != null) LogStorage.maxLogs = maxLogs;
+    if (retentionDays != null) LogStorage.retentionDays = retentionDays;
+    if (cleanupIntervalMinutes != null) {
+      LogStorage.cleanupIntervalMinutes = cleanupIntervalMinutes;
+    }
     if (!isEnabled) return;
+    // Dọn ngay lúc mở app (quá hạn + vượt quota), rồi bắt đầu ghi log mới.
     unawaited(LogStorage.instance.cleanup());
+    // Dọn quá hạn định kỳ khi app đang chạy (retention). Quota đã ép realtime ở insert().
+    _cleanupTimer?.cancel();
+    if (LogStorage.cleanupIntervalMinutes > 0) {
+      _cleanupTimer = Timer.periodic(
+        Duration(minutes: LogStorage.cleanupIntervalMinutes),
+        (_) => LogStorage.instance.cleanup(),
+      );
+    }
     FlutterError.onError = (details) {
       exception(details.exception, details.stack ?? StackTrace.empty,
           category: 'FlutterError');
@@ -162,14 +184,18 @@ class LoggerManager {
   static const _beginMarker = '=== BEGIN ENCRYPTED CONTENT ===\n';
   static const _endMarker = '\n=== END ENCRYPTED CONTENT ===';
 
-  /// Xuất toàn bộ log thành ciphertext AES-256-CBC (base64) — không kèm
+  /// Xuất log thành ciphertext AES-256-CBC (base64) — không kèm
   /// header/metadata để tránh lộ thuật toán & key. `null` nếu chưa có log.
-  Future<String?> buildEncryptedExport() async {
+  ///
+  /// Chỉ lấy tối đa [maxEntries] entry mới nhất. `null` → dùng [LogStorage.maxLogs].
+  Future<String?> buildEncryptedExport({int? maxEntries}) async {
     if (!isEnabled) return null;
-    final logs = await LogStorage.instance.queryAll();
+    final logs = await LogStorage.instance.queryAll(); // mới nhất ở đầu
     if (logs.isEmpty) return null;
 
-    final plaintext = logs.map((e) => e.toText()).join('\n');
+    final cap = maxEntries ?? LogStorage.maxLogs;
+    final limited = logs.length > cap ? logs.take(cap).toList() : logs;
+    final plaintext = limited.map((e) => e.toText()).join('\n');
     return _cipher.encrypt(plaintext, iv: _aesIV).base64;
   }
 
@@ -184,9 +210,10 @@ class LoggerManager {
     return _cipher.decrypt64(cipher, iv: _aesIV);
   }
 
-  /// Xuất toàn bộ log ra file `.txt` mã hóa AES-256-CBC rồi mở share sheet.
-  Future<void> shareLog() async {
-    final content = await buildEncryptedExport();
+  /// Xuất log ra file `.txt` mã hóa AES-256-CBC rồi mở share sheet.
+  /// Chỉ share tối đa [maxEntries] entry mới nhất (`null` → [LogStorage.maxLogs]).
+  Future<void> shareLog({int? maxEntries}) async {
+    final content = await buildEncryptedExport(maxEntries: maxEntries);
     if (content == null) return;
 
     final now = DateTime.now();
@@ -198,9 +225,106 @@ class LoggerManager {
         '${now.second.toString().padLeft(2, '0')}';
 
     final dir = await getTemporaryDirectory();
+    // Dọn file log tạm của các lần share trước để không phình dung lượng máy.
+    await _cleanupTempExports(dir);
     final file = File('${dir.path}/app_logs_$stamp.txt');
     await file.writeAsString(content, flush: true);
     await Share.shareXFiles([XFile(file.path)], subject: 'App Logs — $stamp');
+  }
+
+  /// Xóa mọi file `app_logs_*.txt` tồn dư trong thư mục tạm.
+  Future<void> _cleanupTempExports(Directory dir) async {
+    try {
+      await for (final f in dir.list()) {
+        final name = f.path.split(Platform.pathSeparator).last;
+        if (f is File && name.startsWith('app_logs_') && name.endsWith('.txt')) {
+          await f.delete();
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Ghi một dòng đánh dấu người dùng vừa chụp màn hình — sẽ xuất hiện trong
+  /// file share. Không đính kèm ảnh.
+  Future<void> markScreenshot() =>
+      log(LogLevel.info, '📸 Người dùng đã chụp màn hình',
+          category: 'Screenshot');
+
+  /// Mở bottom sheet gợi ý chia sẻ log (đã mã hóa) — tiện gắn vào sự kiện
+  /// chụp màn hình. Bấm "Chia sẻ log" sẽ gọi [shareLog]. Trả về `true` nếu
+  /// người dùng chọn chia sẻ.
+  Future<bool> showShareSheet(
+    BuildContext context, {
+    String title = 'Bạn vừa chụp màn hình',
+    String message = 'Chia sẻ log kèm ảnh để hỗ trợ xử lý sự cố?',
+    int? maxEntries,
+  }) async {
+    if (!isEnabled) return false;
+    final shared = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: const Color(0xFF161B22),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 32,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  const Icon(Icons.screenshot_monitor,
+                      color: Color(0xFF58A6FF), size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(title,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(message,
+                  style: const TextStyle(color: Colors.white54, fontSize: 13)),
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF58A6FF)),
+                icon: const Icon(Icons.ios_share, size: 18),
+                label: const Text('Chia sẻ log'),
+                onPressed: () => Navigator.pop(ctx, true),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Bỏ qua',
+                    style: TextStyle(color: Colors.white38)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (shared == true) {
+      await shareLog(maxEntries: maxEntries);
+      return true;
+    }
+    return false;
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────────

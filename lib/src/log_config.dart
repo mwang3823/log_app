@@ -16,4 +16,7 @@ class LogConfig {
 
   /// Số ngày giữ log trước khi dọn tự động.
   static const int retentionDays = 2;
+
+  /// Chu kỳ (phút) dọn log quá hạn khi app đang chạy. `0` = tắt (chỉ dọn lúc init).
+  static const int cleanupIntervalMinutes = 30;
 }
